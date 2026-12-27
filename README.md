@@ -16,9 +16,9 @@
     <img src="https://img.shields.io/pypi/pyversions/cydifflib"
          alt="Python versions">
   </a><br/>
-  <a href="https://github.com/rapidfuzz/CyDifflib/blob/main/LICENSE">
-    <img src="https://img.shields.io/github/license/rapidfuzz/CyDifflib"
-         alt="GitHub license">
+  <a href="https://docs.python.org/3/library/difflib.html">
+    <img src="https://img.shields.io/badge/-documentation-blue"
+         alt="Documentation">
   </a>
   <a href="https://github.com/sponsors/maxbachmann">
     <img src="https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa?logo=github-sponsors"
