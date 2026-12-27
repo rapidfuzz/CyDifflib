@@ -48,9 +48,7 @@ def random_case(rng):
     if isinstance(b, list) and rng.random() < 0.2:
         a = "".join(a)
 
-    isjunk = rng.choice(
-        [None, None, lambda x: x in (" ", 32, "  "), lambda x: x in ("a", 97), lambda x: True]
-    )
+    isjunk = rng.choice([None, None, lambda x: x in (" ", 32, "  "), lambda x: x in ("a", 97), lambda _: True])
     return isjunk, a, b, rng.random() < 0.7
 
 

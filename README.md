@@ -1,6 +1,8 @@
 <h1 align="center">
  CyDifflib
 </h1>
+<h4 align="center">A fast drop-in replacement for difflib</h4>
+
 <p align="center">
   <a href="https://github.com/rapidfuzz/CyDifflib/actions">
     <img src="https://github.com/rapidfuzz/CyDifflib/workflows/Build/badge.svg"
@@ -18,62 +20,111 @@
     <img src="https://img.shields.io/github/license/rapidfuzz/CyDifflib"
          alt="GitHub license">
   </a>
+  <a href="https://github.com/sponsors/maxbachmann">
+    <img src="https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa?logo=github-sponsors"
+         alt="Sponsor">
+  </a>
 </p>
-
-<h4 align="center">CyDifflib is a fast implementation of difflib's algorithms, which can be used as a drop-in replacement</a>.</h4>
-
-
-## 🚀 Benchmarks
-The following [benchmark](https://github.com/rapidfuzz/CyDifflib/tree/main/bench) compares the performance in the original [difflib](https://docs.python.org/3.10/library/difflib.html) implementation, the library [cdifflib](https://github.com/mduggan/cdifflib) and CyDifflib
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/rapidfuzz/CyDifflib/main/bench/CyDifflib.svg?sanitize=true" alt="Benchmark CyDifflib">
+  <a href="#why-cydifflib">Why CyDifflib</a> •
+  <a href="#installation">Installation</a> •
+  <a href="#quickstart">Quickstart</a> •
+  <a href="#benchmark">Benchmark</a> •
+  <a href="https://docs.python.org/3/library/difflib.html">Documentation</a>
 </p>
 
-## ⚙️ Installation
+---
 
-You can install this library from [PyPI](https://pypi.org/project/cydifflib/) with pip:
-```
+## Why CyDifflib
+
+CyDifflib is Python's [difflib](https://docs.python.org/3/library/difflib.html) with the performance critical parts written in C++. It has the same functions and classes and returns the same results, so switching only requires changing the import.
+
+It follows the latest CPython version on all supported Python versions. This means you get newer features like the `autojunk` and `color` arguments without upgrading Python.
+
+## Installation
+
+```bash
 pip install cydifflib
 ```
-CyDifflib provides binary wheels for all common platforms.
 
-### Source builds
+Python 3.11 or later is required. Pre-built wheels are available for the common platforms. Installing from source requires a C++11 capable compiler:
 
-For a source build (for example from a SDist packaged) you only require a C++11 compatible compiler. You can install directly from GitHub if you would like.
+```bash
+git clone --recursive https://github.com/rapidfuzz/CyDifflib.git
+cd CyDifflib
+pip install .
 ```
-pip install git+https://github.com/rapidfuzz/CyDifflib.git@main
+
+## Quickstart
+
+Use `cydifflib` in place of `difflib`.
+
+### Compare two sequences
+
+```pycon
+>>> from cydifflib import SequenceMatcher
+>>> matcher = SequenceMatcher(None, "private Thread currentThread;", "private volatile Thread currentThread;")
+>>> round(matcher.ratio(), 3)
+0.866
+>>> for opcode in matcher.get_opcodes():
+...     print(opcode)
+('equal', 0, 6, 0, 6)
+('insert', 6, 6, 6, 15)
+('equal', 6, 29, 15, 38)
 ```
 
-## 📖 Usage
+### Find close matches
 
-The library can be used in the same way as difflib. Just use the `cydifflib` module instead of `difflib`:
+```pycon
+>>> from cydifflib import get_close_matches
+>>> get_close_matches("appel", ["ape", "apple", "peach", "puppy"])
+['apple', 'ape']
+```
+
+### Diff two files
+
+```pycon
+>>> from cydifflib import unified_diff
+>>> old = ["one\n", "two\n", "three\n"]
+>>> new = ["one\n", "2\n", "three\n"]
+>>> print("".join(unified_diff(old, new, "old.txt", "new.txt")), end="")
+--- old.txt
++++ new.txt
+@@ -1,3 +1,3 @@
+ one
+-two
++2
+ three
+```
+
+### Speed up code using difflib
+
+If a library uses `difflib.SequenceMatcher` internally, you can replace it before importing that library:
+
 ```python
-# from difflib import SequenceMatcher
-from cydifflib import SequenceMatcher
-```
-The official [documentation of difflib](https://docs.python.org/3.10/library/difflib.html) explains how to use the library. If you work with a library which internally uses some of the algorithms of difflib it is possible to replace the implementation before importing this library. E.g. for `thefuzz` this can be done in the following way:
-```python
-from cydifflib import SequenceMatcher
 import difflib
+from cydifflib import SequenceMatcher
 
 difflib.SequenceMatcher = SequenceMatcher
-from thefuzz import fuzz
+import some_library_using_difflib
 ```
 
-### Compatibility
+## Benchmark
 
-CyDifflib follows the behavior of the latest CPython version on all supported Python versions, including
-newer features like the `autojunk` and `color` arguments.
+The changes to the standard library between CPython 3.13.0 and 3.14.0, processed with [difflib](https://docs.python.org/3/library/difflib.html), [cdifflib](https://github.com/mduggan/cdifflib) and CyDifflib using their default arguments. All three return the same results.
 
-## 👍 Contributing
+<p align="center">
+<img src="https://raw.githubusercontent.com/rapidfuzz/CyDifflib/main/bench/CyDifflib.svg?sanitize=true" alt="Benchmark of difflib, cdifflib and CyDifflib for unified_diff, get_opcodes, ndiff and get_close_matches">
+</p>
 
-PRs are welcome!
-- Found a bug? Report it in form of an [issue](https://github.com/rapidfuzz/CyDifflib/issues). Any difference in behavior to difflib is considered as a bug.
-- Can make something faster? Great! Just avoid external dependencies and remember that external behavior does not change.
-- Have no time to code? Tell your friends and subscribers about CyDifflib.
+cdifflib only provides a `SequenceMatcher`, so for `ndiff` and `get_close_matches` the functions of difflib are used with `difflib.SequenceMatcher` set to cdifflib's class. cdifflib converts every sequence into a list first, which does not pay off for many short strings.
 
-Thank you :heart:
+Speedups depend on the data and hardware. The chart is generated by [bench/benchmark.py](bench/benchmark.py).
 
-## ⚠️ License
-Copyright 2021-present [Max Bachmann](https://github.com/maxbachmann). `CyDifflib` is free and open-source software licensed under the [MIT License](https://github.com/rapidfuzz/CyDifflib/blob/main/LICENSE).
+## Support the project
+
+CyDifflib is maintained in spare time. If it saves you time or runs in your production systems, sponsoring helps pay for bug fixes, reviews, releases and new features.
+
+- [GitHub Sponsors](https://github.com/sponsors/maxbachmann) (monthly or one-time)
+- [PayPal](https://www.paypal.com/donate/?hosted_button_id=VGWQBBD5CTWJU)
