@@ -78,7 +78,7 @@ else()
     REQUIRED)
 endif()
 
-find_package(rapidfuzz 4.1.0 QUIET)
+find_package(rapidfuzz 4.2.0 QUIET)
 if(rapidfuzz_FOUND)
   message(STATUS "Using system supplied version of rapidfuzz-cpp")
 else()
