@@ -44,6 +44,7 @@ sdist.exclude = [
 ]
 wheel.exclude = [
   "**.pyx",
+  "**.pxi",
   "**.cxx",
   "**.cpp",
   "**.hpp",

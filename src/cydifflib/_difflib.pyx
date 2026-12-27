@@ -38,8 +38,10 @@ from heapq import nlargest as _nlargest
 from collections import deque as _deque, namedtuple as _namedtuple
 from types import GenericAlias
 
-# cydifflib: module has to be passed explicitly, since namedtuple can not detect
-# it in compiled code, which breaks pickling
+# cydifflib: native helpers
+include "_initialize.pxi"
+
+# cydifflib: namedtuple can not detect the module in compiled code, which breaks pickle
 Match = _namedtuple('Match', 'a b size', module=__name__)
 
 def _calculate_ratio(matches, length):
@@ -187,6 +189,36 @@ class SequenceMatcher:
         self.autojunk = autojunk
         self.set_seqs(a, b)
 
+    # cydifflib: b2j and fullbcount are created on first access
+    @property
+    def b2j(self):
+        if self._b2j is None:
+            self._b2j = self._index.b2j()
+        return self._b2j
+
+    @b2j.setter
+    def b2j(self, value):
+        self._b2j = value
+
+    @property
+    def fullbcount(self):
+        if self._fullbcount is None and self._has_fullbcount:
+            self._fullbcount = self._index.fullbcount()
+        return self._fullbcount
+
+    @fullbcount.setter
+    def fullbcount(self, value):
+        self._fullbcount = value
+        self._has_fullbcount = value is not None
+
+    def _native_index(self, b):
+        """cydifflib: the native index, or None if the Python code has to be used"""
+        index = self._index
+        # the length check protects against b being modified after set_seq2
+        if index is None or not index.exact or len(b) != index.lb:
+            return None
+        return index
+
     def set_seqs(self, a, b):
         """Set the two sequences to be compared.
 
@@ -280,33 +312,10 @@ class SequenceMatcher:
         # of junk.  I.e., we don't call isjunk at all yet.  Throwing
         # out the junk later is much cheaper than building b2j "right"
         # from the start.
+        # cydifflib: the steps above in native code
         b = self.b
-        self.b2j = b2j = {}
-
-        for i, elt in enumerate(b):
-            indices = b2j.setdefault(elt, [])
-            indices.append(i)
-
-        # Purge junk elements
-        self.bjunk = junk = set()
-        isjunk = self.isjunk
-        if isjunk:
-            for elt in b2j.keys():
-                if isjunk(elt):
-                    junk.add(elt)
-            for elt in junk: # separate loop avoids separate list of keys
-                del b2j[elt]
-
-        # Purge popular elements that are not junk
-        self.bpopular = popular = set()
-        n = len(b)
-        if self.autojunk and n >= 200:
-            ntest = n // 100 + 1
-            for elt, idxs in b2j.items():
-                if len(idxs) > ntest:
-                    popular.add(elt)
-            for elt in popular: # ditto; as fast for 1% deletion
-                del b2j[elt]
+        self._index = self._b2j = None
+        self._index, self.bjunk, self.bpopular = build_index(b, self.isjunk, self.autojunk)
 
     def find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None):
         """Find longest matching block in a[alo:ahi] and b[blo:bhi].
@@ -366,11 +375,18 @@ class SequenceMatcher:
         # Windiff ends up at the same place as diff, but by pairing up
         # the unique 'b's and then matching the first two 'a's.
 
-        a, b, b2j, isbjunk = self.a, self.b, self.b2j, self.bjunk.__contains__
+        a, b = self.a, self.b
         if ahi is None:
             ahi = len(a)
         if bhi is None:
             bhi = len(b)
+
+        # cydifflib: native for all valid ranges
+        index = self._native_index(b)
+        if index is not None and 0 <= alo <= ahi <= len(a) and 0 <= blo <= bhi <= len(b):
+            return Match._make(index.find_longest_match(a, alo, ahi, blo, bhi))
+
+        b2j, isbjunk = self.b2j, self.bjunk.__contains__
         besti, bestj, bestsize = alo, blo, 0
         # find longest junk-free match
         # during an iteration of the loop, j2len[j] = length of longest
@@ -446,6 +462,15 @@ class SequenceMatcher:
         if self.matching_blocks is not None:
             return self.matching_blocks
         la, lb = len(self.a), len(self.b)
+
+        # cydifflib: native, unless find_longest_match was overridden
+        index = self._native_index(self.b)
+        flm = self.find_longest_match
+        if index is not None and getattr(flm, '__func__', None) is _find_longest_match:
+            matching_blocks = list(map(Match._make, index.matching_blocks(self.a, la)))
+            matching_blocks.append(Match(la, lb, 0))
+            self.matching_blocks = matching_blocks
+            return self.matching_blocks
 
         # This is most naturally expressed as a recursive algorithm, but
         # at least one user bumped into extreme use cases that exceeded
@@ -635,6 +660,13 @@ class SequenceMatcher:
         # viewing a and b as multisets, set matches to the cardinality
         # of their intersection; this counts the number of matches
         # without regard to order, so is clearly an upper bound
+        # cydifflib: count in native code
+        index = self._native_index(self.b)
+        if index is not None:
+            self._has_fullbcount = True
+            return _calculate_ratio(index.quick_matches(self.a),
+                                    len(self.a) + len(self.b))
+
         if self.fullbcount is None:
             self.fullbcount = fullbcount = {}
             for elt in self.b:
@@ -667,6 +699,10 @@ class SequenceMatcher:
         return _calculate_ratio(min(la, lb), la + lb)
 
     __class_getitem__ = classmethod(GenericAlias)
+
+
+# cydifflib: used to detect overrides
+_find_longest_match = SequenceMatcher.find_longest_match
 
 
 def get_close_matches(word, possibilities, n=3, cutoff=0.6, *, autojunk=True):
