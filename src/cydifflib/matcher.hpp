@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <rapidfuzz/details/GrowingHashmap.hpp>
+#include <rapidfuzz/distance/LCSseq.hpp>
 
 enum : uint8_t {
     ELEM_INDEXED = 1, /* part of b2j */
@@ -207,3 +208,33 @@ inline std::vector<Block> matching_blocks_impl(const AData& a, const BData& b)
 
     return blocks;
 }
+
+/*
+ * Upper bound for ratio() against a fixed b. The matching blocks are a common subsequence,
+ * so 2 * LCS / length is never smaller than ratio().
+ */
+class RatioBound {
+public:
+    template <typename InputIt>
+    RatioBound(InputIt first, InputIt last) : m_size(static_cast<size_t>(last - first)), m_lcs(first, last)
+    {}
+
+    /* returns -1 when the bound is below cutoff */
+    template <typename CharT>
+    double operator()(const CharT* a, size_t size, double cutoff) const
+    {
+        size_t total = m_size + size;
+        if (!total) return 1.0;
+
+        /* rounded down with some slack, the exact comparison happens below */
+        double min_lcs = cutoff * static_cast<double>(total) / 2.0 - 1.0;
+        size_t score_cutoff = (min_lcs > 0) ? static_cast<size_t>(min_lcs) : 0;
+        size_t lcs = m_lcs.similarity(a, a + size, score_cutoff);
+        double bound = 2.0 * static_cast<double>(lcs) / static_cast<double>(total);
+        return (bound >= cutoff) ? bound : -1.0;
+    }
+
+private:
+    size_t m_size;
+    rapidfuzz::CachedLCSseq<uint32_t> m_lcs;
+};

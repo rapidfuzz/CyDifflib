@@ -35,6 +35,9 @@ __all__ = ['get_close_matches', 'ndiff', 'restore', 'SequenceMatcher',
            'unified_diff', 'diff_bytes', 'HtmlDiff', 'Match']
 
 from heapq import nlargest as _nlargest
+# cydifflib: used by get_close_matches
+from heapq import heappush as _heappush, heappushpop as _heappushpop
+from operator import itemgetter as _itemgetter
 from collections import deque as _deque, namedtuple as _namedtuple
 from types import GenericAlias
 
@@ -703,6 +706,7 @@ class SequenceMatcher:
 
 # cydifflib: used to detect overrides
 _find_longest_match = SequenceMatcher.find_longest_match
+_SequenceMatcher = SequenceMatcher
 
 
 def get_close_matches(word, possibilities, n=3, cutoff=0.6, *, autojunk=True):
@@ -741,7 +745,19 @@ def get_close_matches(word, possibilities, n=3, cutoff=0.6, *, autojunk=True):
     result = []
     s = SequenceMatcher(autojunk=autojunk)
     s.set_seq2(word)
+    # cydifflib: for strings the longest common subsequence is a cheap and tight
+    # upper bound on ratio(). With autojunk, ratio() of long words is cheaper than that
+    cdef RatioBound bound = None
+    cdef double upper
+    if type(word) is str and type(s) is _SequenceMatcher and (len(word) <= 256 or not autojunk):
+        bound = RatioBound(word)
+    candidates = []
     for x in possibilities:
+        if bound is not None and type(x) is str:
+            upper = bound.get(<str>x, cutoff)
+            if upper >= 0:
+                candidates.append((upper, x))
+            continue
         s.set_seq1(x)
         if s.real_quick_ratio() < cutoff or s.quick_ratio() < cutoff:
             continue
@@ -749,6 +765,22 @@ def get_close_matches(word, possibilities, n=3, cutoff=0.6, *, autojunk=True):
         ratio = s.ratio()
         if ratio >= cutoff:
             result.append((ratio, x))
+
+    # cydifflib: check the most promising strings first, and stop once none of
+    # the remaining ones can be part of the n best matches
+    candidates.sort(key=_itemgetter(0), reverse=True)
+    best = []  # min-heap of the n best (ratio, x)
+    for bound_ratio, x in candidates:
+        if len(best) == n and bound_ratio < best[0][0]:
+            break
+        s.set_seq1(x)
+        ratio = s.ratio()
+        if ratio >= cutoff:
+            if len(best) < n:
+                _heappush(best, (ratio, x))
+            else:
+                _heappushpop(best, (ratio, x))
+    result += best
 
     # Move the best scorers to head of list
     result = _nlargest(n, result)

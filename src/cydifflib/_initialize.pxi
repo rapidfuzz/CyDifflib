@@ -3,7 +3,13 @@
 
 cimport cython
 from cpython.object cimport Py_EQ, PyObject_RichCompare
-from libc.stdint cimport int32_t, uint8_t, uint32_t
+from cpython.unicode cimport (
+    PyUnicode_1BYTE_KIND,
+    PyUnicode_2BYTE_KIND,
+    PyUnicode_DATA,
+    PyUnicode_KIND,
+)
+from libc.stdint cimport int32_t, uint8_t, uint16_t, uint32_t
 from libcpp.vector cimport vector
 
 
@@ -37,6 +43,10 @@ cdef extern from "matcher.hpp" nogil:
     Block find_longest_match_impl(
         const AData&, const BData&, Py_ssize_t, Py_ssize_t, Py_ssize_t, Py_ssize_t) except +
     vector[Block] matching_blocks_impl(const AData&, const BData&) except +
+
+    cdef cppclass CppRatioBound "RatioBound":
+        CppRatioBound(const uint32_t*, const uint32_t*) except +
+        double call "operator()"[CharT](const CharT*, size_t, double) except +
 
 
 cdef enum:
@@ -279,3 +289,33 @@ def build_index(b, isjunk, autojunk):
 
     index.data.build_keys()
     return index, junk, popular
+
+
+cdef class RatioBound:
+    """upper bound for SequenceMatcher(None, a, word).ratio() with a fixed word"""
+
+    cdef CppRatioBound* bound
+
+    def __cinit__(self, str word):
+        cdef vector[uint32_t] codes
+        cdef Py_UCS4 ch
+
+        codes.reserve(len(word))
+        for ch in word:
+            codes.push_back(<uint32_t>ch)
+
+        self.bound = new CppRatioBound(codes.data(), codes.data() + codes.size())
+
+    def __dealloc__(self):
+        del self.bound
+
+    cdef double get(self, str a, double cutoff) except? -2:
+        """returns -1 when the bound is below cutoff"""
+        cdef int kind = PyUnicode_KIND(a)
+        cdef void* data = PyUnicode_DATA(a)
+
+        if kind == PyUnicode_1BYTE_KIND:
+            return self.bound.call(<const uint8_t*>data, len(a), cutoff)
+        if kind == PyUnicode_2BYTE_KIND:
+            return self.bound.call(<const uint16_t*>data, len(a), cutoff)
+        return self.bound.call(<const uint32_t*>data, len(a), cutoff)

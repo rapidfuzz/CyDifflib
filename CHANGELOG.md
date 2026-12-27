@@ -8,6 +8,7 @@
 - match the behavior of the latest version of `difflib`. In particular `Differ`, `ndiff` and `HtmlDiff` produce
   different output for replaced blocks, and `HtmlDiff` generates HTML5
 - rewrite the matching algorithm, which makes it a lot faster for long sequences
+- speed up `get_close_matches` for strings
 
 ### Added
 - add support for Python 3.14 and 3.15

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import difflib
 import doctest
+import heapq
 import pickle
 import random
 import string
@@ -53,6 +54,19 @@ def random_case(rng):
     return isjunk, a, b, rng.random() < 0.7
 
 
+def get_close_matches(word, possibilities, n, cutoff, autojunk):
+    """difflib.get_close_matches, which only has an autojunk argument in Python 3.15+"""
+    matcher = difflib.SequenceMatcher(autojunk=autojunk)
+    matcher.set_seq2(word)
+    result = []
+    for x in possibilities:
+        matcher.set_seq1(x)
+        if matcher.ratio() >= cutoff:
+            result.append((matcher.ratio(), x))
+
+    return [x for _, x in heapq.nlargest(n, result)]
+
+
 class TestAgainstDifflib(unittest.TestCase):
     def assertSameResults(self, isjunk, a, b, autojunk, rng):
         expected = difflib.SequenceMatcher(isjunk, a, b, autojunk)
@@ -81,6 +95,40 @@ class TestAgainstDifflib(unittest.TestCase):
         rng = random.Random(42)
         for _ in range(3000):
             self.assertSameResults(*random_case(rng), rng)
+
+    def test_get_close_matches(self):
+        rng = random.Random(42)
+        for _ in range(600):
+            # short words over a small alphabet, to produce many ties and duplicates. The wide
+            # characters cover all string representations
+            alphabet = rng.choice(["ab", "abcde", "abé€", "ab\U0001f600"])
+            length = rng.choice([3, 8, 80, 300])
+            words = ["".join(rng.choice(alphabet) for _ in range(rng.randint(0, length))) for _ in range(30)]
+            word = words.pop()
+            n = rng.choice([1, 2, 5, 50])
+            cutoff = rng.choice([0.0, 0.3, 0.6, 2 / 3, 0.9, 1.0])
+            autojunk = rng.random() < 0.5
+            self.assertEqual(
+                cydifflib.get_close_matches(word, iter(words), n, cutoff, autojunk=autojunk),
+                get_close_matches(word, words, n, cutoff, autojunk),
+                f"{word=!r} {words=!r} {n=} {cutoff=} {autojunk=}",
+            )
+
+    def test_get_close_matches_other_types(self):
+        words = [["a", "b"], "abc", ("a", "b", "c", "d"), "xyz"]
+        self.assertEqual(
+            cydifflib.get_close_matches("ab", words, 4, 0.1),
+            difflib.get_close_matches("ab", words, 4, 0.1),
+        )
+
+    def test_get_close_matches_long_word(self):
+        word = "abcde€" * 60
+        words = [word[1:], word[::-1], "xyz"]
+        for autojunk in (True, False):
+            self.assertEqual(
+                cydifflib.get_close_matches(word, words, autojunk=autojunk),
+                get_close_matches(word, words, 3, 0.6, autojunk),
+            )
 
     def test_regression_issue3(self):
         a = "计算:[小题]根号81+-273+-3分之22;[小题]-273+根号9-4分之1×根号0.16."
