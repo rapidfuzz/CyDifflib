@@ -1193,13 +1193,9 @@ _COLOR_THEME = _Theme(added='\x1b[32m', context='\x1b[0m', header='\x1b[1m',
 def _can_colorize():
     import os
     import sys
-    try:
-        from _colorize import can_colorize
-    except ImportError:
-        pass
-    else:
-        return can_colorize()
 
+    # the environment variables are checked first, since older versions of _colorize
+    # (e.g. in PyPy) ignore FORCE_COLOR on Windows consoles without color support
     env = {} if sys.flags.ignore_environment else os.environ
     if env.get('PYTHON_COLORS') in ('0', '1'):
         return env['PYTHON_COLORS'] == '1'
@@ -1209,8 +1205,13 @@ def _can_colorize():
         return True
     if os.environ.get('TERM') == 'dumb':
         return False
-    # the Windows console is only supported through _colorize
-    return sys.platform != 'win32' and sys.stdout is not None and sys.stdout.isatty()
+
+    try:
+        from _colorize import can_colorize
+    except ImportError:
+        # the Windows console is only supported through _colorize
+        return sys.platform != 'win32' and sys.stdout is not None and sys.stdout.isatty()
+    return can_colorize()
 
 
 def _get_theme(color):
