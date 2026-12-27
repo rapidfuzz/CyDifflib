@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-12-27
 ### Changed
 - drop support for Python 3.9 and 3.10
 - drop 32 bit x86 linux wheels
