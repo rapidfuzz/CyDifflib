@@ -234,10 +234,17 @@ class TestDropIn(unittest.TestCase):
                 sm.quick_ratio()
 
         threads = [threading.Thread(target=work) for _ in range(8)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
+        started = []
+        try:
+            for thread in threads:
+                thread.start()
+                started.append(thread)
+        except RuntimeError:
+            # e.g. pyodide, which can not start threads
+            self.skipTest("can not start enough Python threads")
+        finally:
+            for thread in started:
+                thread.join()
 
         self.assertEqual(errors, [])
 
