@@ -17,7 +17,8 @@ maintainers = [
 ]
 description = "Fast implementation of difflib's algorithms"
 readme = "README.md"
-license = "MIT"
+license = "MIT AND PSF-2.0"
+license-files = ["LICENSE", "LICENSE.difflib"]
 classifiers=[
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
@@ -95,7 +96,9 @@ disable = [
 [tool.ruff]
 target-version = "py311"
 src = ["src"]
-exclude = []
+# kept close to the CPython sources
+exclude = ["tests/test_difflib.py"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = [

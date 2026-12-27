@@ -61,6 +61,11 @@ difflib.SequenceMatcher = SequenceMatcher
 from thefuzz import fuzz
 ```
 
+### Compatibility
+
+CyDifflib follows the behavior of the latest CPython version on all supported Python versions, including
+newer features like the `autojunk` and `color` arguments.
+
 ## 👍 Contributing
 
 PRs are welcome!

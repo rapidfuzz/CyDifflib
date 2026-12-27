@@ -14,7 +14,10 @@
 
 exclude: |
     (?x)(
-        ^tests/test_cydifflib_expect.html|
+        ^tests/test_difflib_expect.html|
+        ^tests/test_difflib.py|
+        ^src/cydifflib/_difflib.pyx|
+        ^LICENSE.difflib|
         tools/sdist.patch
     )
 

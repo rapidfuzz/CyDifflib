@@ -32,4 +32,7 @@ __author__ = "Max Bachmann"
 __license__ = "MIT"
 __version__: str = "1.2.0"
 
-from ._initialize import *
+from ._difflib import *
+
+# private, but used by some users of difflib
+from ._difflib import _format_range_context, _format_range_unified, _mdiff  # noqa: F401

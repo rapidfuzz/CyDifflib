@@ -5,10 +5,14 @@
 - drop support for Python 3.9 and 3.10
 - drop 32 bit x86 linux wheels
 - upgrade to `Cython>=3.1.6`
+- match the behavior of the latest version of `difflib`. In particular `Differ`, `ndiff` and `HtmlDiff` produce
+  different output for replaced blocks, and `HtmlDiff` generates HTML5
 
 ### Added
 - add support for Python 3.14 and 3.15
 - add android, ios, pyodide, armv7l and riscv64 wheels
+- add support for free-threaded Python without enabling the GIL
+- add the `autojunk` and `color` arguments of newer `difflib` versions
 
 ## [1.2.0] - 2025-04-11
 ### Changed

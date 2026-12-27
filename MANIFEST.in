@@ -2,6 +2,7 @@ include setup.py
 include CMakeLists.txt
 include README.md
 include LICENSE
+include LICENSE.difflib
 include pyproject.toml
 
 recursive-include tests *
