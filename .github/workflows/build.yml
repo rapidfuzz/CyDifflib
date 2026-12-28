@@ -67,15 +67,6 @@ jobs:
             runs-on: ubuntu-24.04-arm
             # auto does not include 32 bit archs
             archs: aarch64 armv7l
-          - os: linux-riscv64
-            runs-on: ubuntu-24.04-riscv
-            archs: riscv64
-          - os: linux-s390x
-            runs-on: ubuntu-24.04-s390x
-            archs: s390x
-          - os: linux-ppc64le
-            runs-on: ubuntu-24.04-ppc64le
-            archs: ppc64le
           - os: windows-intel
             runs-on: windows-latest
           - os: windows-arm
@@ -112,13 +103,7 @@ jobs:
         shell: bash
         run: cp dist/*.tar.gz cydifflib.tar.gz
 
-      - uses: IBM/setup-python-pz@6e711c508dba430f3bd579b66e6229e220731d97
-        if: matrix.archs == 'ppc64le' || matrix.archs == 's390x'
-        with:
-          python-version: '3.11'
-
       - name: Build wheels
-        if: matrix.archs != 'ppc64le' && matrix.archs != 's390x' && matrix.archs != 'riscv64'
         uses: pypa/cibuildwheel@v4.4.0
         env:
           CIBW_PLATFORM: ${{ matrix.platform || 'auto' }}
@@ -126,6 +111,45 @@ jobs:
         with:
           package-dir: cydifflib.tar.gz
           output-dir: wheelhouse
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifact-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ./wheelhouse/*.whl
+
+  build_wheels_release:
+    name: Build wheel for ${{ matrix.os }}
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && github.event.action == 'published')
+    needs: [build_sdist]
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux-riscv64
+            runs-on: ubuntu-24.04-riscv
+            archs: riscv64
+          - os: linux-s390x
+            runs-on: ubuntu-24.04-s390x
+            archs: s390x
+          - os: linux-ppc64le
+            runs-on: ubuntu-24.04-ppc64le
+            archs: ppc64le
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifact-sdist
+          path: dist
+
+      - name: Copy wheel
+        shell: bash
+        run: cp dist/*.tar.gz cydifflib.tar.gz
+
+      - uses: IBM/setup-python-pz@6e711c508dba430f3bd579b66e6229e220731d97
+        if: matrix.archs == 'ppc64le' || matrix.archs == 's390x'
+        with:
+          python-version: '3.11'
 
       - name: Build Wheel (ppc64le and s390x)
         if: matrix.archs == 'ppc64le' || matrix.archs =='s390x'
@@ -156,7 +180,7 @@ jobs:
 
   deploy-wheels:
     if: github.event_name == 'release' && github.event.action == 'published'
-    needs: [build_wheels]
+    needs: [build_wheels, build_wheels_release]
     name: deploy wheels to pypi
     runs-on: ubuntu-latest
     environment: pypi-release
